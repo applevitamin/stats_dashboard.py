@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Статистика УИТ</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        }
+        
+        body {
+            background: var(--tg-theme-bg-color, #f5f5f5);
+            color: var(--tg-theme-text-color, #333);
+            padding: 16px;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        /* Заголовок */
+        .header {
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 20px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            animation: slideDown 0.5s ease-out;
+        }
+        
+        .header h1 {
+            font-size: 1.8em;
+            margin-bottom: 8px;
+            color: var(--tg-theme-text-color, #333);
+        }
+        
+        .header p {
+            color: var(--tg-theme-hint-color, #666);
+            font-size: 0.95em;
+        }
+        
+        /* Селектор периода */
+        .period-selector {
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .period-btn {
+            flex: 1;
+            min-width: 80px;
+            padding: 12px;
+            border: none;
+            background: var(--tg-theme-bg-color, #f0f0f0);
+            color: var(--tg-theme-text-color, #333);
+            border-radius: 12px;
+            font-size: 0.95em;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .period-btn.active {
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, white);
+        }
+        
+        /* Карточки метрик */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        
+        .metric-card {
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            animation: fadeInUp 0.5s ease-out;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--tg-theme-button-color, #2481cc), #764ba2);
+        }
+        
+        .metric-title {
+            color: var(--tg-theme-hint-color, #888);
+            font-size: 0.85em;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+        
+        .metric-value {
+            font-size: 2.2em;
+            font-weight: bold;
+            color: var(--tg-theme-text-color, #333);
+            margin-bottom: 8px;
+        }
+        
+        .metric-comparison {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85em;
+            flex-wrap: wrap;
+        }
+        
+        .trend-up {
+            color: #10b981;
+            background: rgba(16, 185, 129, 0.1);
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+        
+        .trend-down {
+            color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+        
+        .trend-neutral {
+            color: #6b7280;
+            background: rgba(107, 114, 128, 0.1);
+            padding: 4px 8px;
+            border-radius: 20px;
+        }
+        
+        /* Графики */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .chart-card {
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            animation: fadeInUp 0.6s ease-out;
+        }
+        
+        .chart-title {
+            font-size: 1.1em;
+            color: var(--tg-theme-text-color, #333);
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid var(--tg-theme-hint-color, #f0f0f0);
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+        
+        /* Детальная статистика */
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        
+        .detail-card {
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            animation: fadeInUp 0.7s ease-out;
+        }
+        
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--tg-theme-hint-color, #f0f0f0);
+        }
+        
+        .detail-item:last-child {
+            border-bottom: none;
+        }
+        
+        .detail-label {
+            color: var(--tg-theme-hint-color, #666);
+            font-size: 0.95em;
+        }
+        
+        .detail-value {
+            font-weight: 600;
+            color: var(--tg-theme-text-color, #333);
+            font-size: 1.1em;
+        }
+        
+        .progress-bar {
+            height: 8px;
+            background: var(--tg-theme-hint-color, #f0f0f0);
+            border-radius: 10px;
+            margin-top: 8px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--tg-theme-button-color, #2481cc), #764ba2);
+            border-radius: 10px;
+            transition: width 1s ease-in-out;
+            width: 0%;
+        }
+        
+        /* Загрузка */
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: var(--tg-theme-hint-color, #666);
+            font-size: 1.1em;
+        }
+        
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            margin-left: 10px;
+            border: 3px solid var(--tg-theme-button-color, #2481cc);
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        /* Обновление */
+        .refresh-btn {
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, white);
+            border: none;
+            border-radius: 12px;
+            padding: 12px 24px;
+            font-size: 1em;
+            font-weight: 500;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+            transition: opacity 0.2s;
+        }
+        
+        .refresh-btn:active {
+            opacity: 0.8;
+        }
+        
+        /* Анимации */
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Адаптивность */
+        @media (max-width: 480px) {
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .metric-value {
+                font-size: 1.8em;
+            }
+            
+            .period-btn {
+                min-width: 60px;
+                padding: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Статистика УИТ</h1>
+            <p>Аналитика выполнения задач за <span id="currentPeriod"></span></p>
+        </div>
+        
+        <div class="period-selector">
+            <button class="period-btn active" onclick="loadStats('week')">Неделя</button>
+            <button class="period-btn" onclick="loadStats('month')">Месяц</button>
+            <button class="period-btn" onclick="loadStats('year')">Год</button>
+        </div>
+        
+        <div id="loading" class="loading">Загрузка данных</div>
+        <div id="content" style="display: none;">
+            <!-- Карточки метрик -->
+            <div class="metrics-grid" id="metricsGrid"></div>
+            
+            <!-- Графики -->
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <div class="chart-title">📈 Динамика выполнения</div>
+                    <div class="chart-container">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-card">
+                    <div class="chart-title">🎯 Сравнение с прошлым периодом</div>
+                    <div class="chart-container">
+                        <canvas id="comparisonChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Детальная статистика -->
+            <div class="details-grid">
+                <div class="detail-card">
+                    <div class="chart-title">📋 Детализация</div>
+                    <div id="detailsList"></div>
+                </div>
+                
+                <div class="detail-card">
+                    <div class="chart-title">📊 По категориям</div>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <button class="refresh-btn" onclick="loadStats(currentPeriod)">🔄 Обновить данные</button>
+        </div>
+    </div>
+    
+    <script>
+        let tg = window.Telegram.WebApp;
+        let trendChart, comparisonChart, categoryChart;
+        let currentPeriod = 'week';
+        
+        // Инициализация WebApp
+        tg.ready();
+        tg.expand(); // Разворачиваем на весь экран
+        
+        // Функция загрузки статистики
+        async function loadStats(period) {
+            currentPeriod = period;
+            
+            // Обновляем активную кнопку
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.textContent.toLowerCase().includes(period)) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            // Показываем загрузку
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('content').style.display = 'none';
+            
+            try {
+                // Отправляем запрос к боту через Telegram WebApp
+                const stats = await requestStats(period);
+                renderStats(stats);
+            } catch (error) {
+                console.error('Ошибка загрузки:', error);
+                showError('Не удалось загрузить данные');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('content').style.display = 'block';
+            }
+        }
+        
+        // Функция запроса данных через Telegram
+        function requestStats(period) {
+            return new Promise((resolve, reject) => {
+                // Отправляем данные боту
+                tg.sendData(JSON.stringify({
+                    action: 'get_stats',
+                    period: period
+                }));
+                
+                // Здесь нужно будет получать ответ от бота
+                // В Telegram WebApp нет прямого получения данных,
+                // поэтому мы будем использовать Mock-данные для демонстрации
+                // В реальности данные придут в initData
+                
+                // Пока используем тестовые данные
+                setTimeout(() => {
+                    resolve(generateMockData(period));
+                }, 1000);
+            });
+        }
+        
+        function generateMockData(period) {
+            const current = Math.floor(Math.random() * 100) + 50;
+            const previous = Math.floor(Math.random() * 100) + 30;
+            const percentChange = ((current - previous) / previous * 100).toFixed(1);
+            
+            return {
+                period: period,
+                current: {
+                    tasks: current,
+                    completed: Math.floor(current * 0.85),
+                    inProgress: Math.floor(current * 0.1),
+                    rejected: Math.floor(current * 0.05)
+                },
+                previous: {
+                    tasks: previous,
+                    completed: Math.floor(previous * 0.8),
+                    inProgress: Math.floor(previous * 0.15),
+                    rejected: Math.floor(previous * 0.05)
+                },
+                percentChange: percentChange,
+                dailyData: generateDailyData(period),
+                categoryData: {
+                    'Установка': 25,
+                    'Не работает': 30,
+                    'Замена': 15,
+                    'Новый пользователь': 20,
+                    'МСЭД': 10,
+                    'Прочее': 8
+                }
+            };
+        }
+        
+        function generateDailyData(period) {
+            const days = period === 'week' ? 7 : period === 'month' ? 30 : 12;
+            const data = [];
+            const labels = [];
+            
+            for (let i = 0; i < days; i++) {
+                if (period === 'week') {
+                    const date = new Date();
+                    date.setDate(date.getDate() - (days - 1 - i));
+                    labels.push(date.toLocaleDateString('ru-RU', { weekday: 'short' }));
+                } else if (period === 'month') {
+                    labels.push(`${i + 1} дн`);
+                } else {
+                    labels.push(`${i + 1} мес`);
+                }
+                data.push(Math.floor(Math.random() * 20) + 5);
+            }
+            
+            return { labels, data };
+        }
+        
+        function renderStats(stats) {
+            // Обновляем период
+            const periodNames = {
+                'week': 'эту неделю',
+                'month': 'этот месяц',
+                'year': 'этот год'
+            };
+            document.getElementById('currentPeriod').textContent = periodNames[stats.period];
+            
+            // Рендерим карточки метрик
+            renderMetrics(stats);
+            
+            // Обновляем графики
+            updateCharts(stats);
+            
+            // Рендерим детали
+            renderDetails(stats);
+        }
+        
+        function renderMetrics(stats) {
+            const metricsGrid = document.getElementById('metricsGrid');
+            const percentChange = parseFloat(stats.percentChange);
+            const trendClass = percentChange > 0 ? 'trend-up' : (percentChange < 0 ? 'trend-down' : 'trend-neutral');
+            const trendSign = percentChange > 0 ? '▲' : (percentChange < 0 ? '▼' : '•');
+            const trendText = percentChange > 0 ? `+${percentChange}%` : `${percentChange}%`;
+            
+            metricsGrid.innerHTML = `
+                <div class="metric-card">
+                    <div class="metric-title">Всего задач</div>
+                    <div class="metric-value">${stats.current.tasks}</div>
+                    <div class="metric-comparison">
+                        <span class="${trendClass}">${trendSign} ${Math.abs(percentChange)}%</span>
+                        <span>vs ${stats.previous.tasks}</span>
+                    </div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-title">Выполнено</div>
+                    <div class="metric-value">${stats.current.completed}</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${(stats.current.completed / stats.current.tasks * 100)}%"></div>
+                    </div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-title">В работе</div>
+                    <div class="metric-value">${stats.current.inProgress}</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${(stats.current.inProgress / stats.current.tasks * 100)}%"></div>
+                    </div>
+                </div>
+                
+                <div class="metric-card">
+                    <div class="metric-title">Отклонено</div>
+                    <div class="metric-value">${stats.current.rejected}</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${(stats.current.rejected / stats.current.tasks * 100)}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function updateCharts(stats) {
+            // График тренда
+            if (trendChart) trendChart.destroy();
+            const trendCtx = document.getElementById('trendChart').getContext('2d');
+            trendChart = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: stats.dailyData.labels,
+                    datasets: [{
+                        label: 'Задачи',
+                        data: stats.dailyData.data,
+                        borderColor: tg.themeParams.button_color || '#2481cc',
+                        backgroundColor: (tg.themeParams.button_color || '#2481cc') + '20',
+                        borderWidth: 3,
+                        pointBackgroundColor: tg.themeParams.button_color || '#2481cc',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: true }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: tg.themeParams.hint_color + '20' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+            
+            // График сравнения
+            if (comparisonChart) comparisonChart.destroy();
+            const compCtx = document.getElementById('comparisonChart').getContext('2d');
+            const currentColor = percentChange > 0 ? '#10b981' : '#ef4444';
+            
+            comparisonChart = new Chart(compCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Текущий', 'Прошлый'],
+                    datasets: [{
+                        data: [stats.current.tasks, stats.previous.tasks],
+                        backgroundColor: [
+                            stats.percentChange > 0 ? '#10b981' : '#ef4444',
+                            tg.themeParams.hint_color || '#6b7280'
+                        ],
+                        borderRadius: 8,
+                        barPercentage: 0.6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: true }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: tg.themeParams.hint_color + '20' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+            
+            // Категории
+            if (categoryChart) categoryChart.destroy();
+            const catCtx = document.getElementById('categoryChart').getContext('2d');
+            categoryChart = new Chart(catCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(stats.categoryData),
+                    datasets: [{
+                        data: Object.values(stats.categoryData),
+                        backgroundColor: [
+                            '#2481cc',
+                            '#10b981',
+                            '#f59e0b',
+                            '#ef4444',
+                            '#8b5cf6',
+                            '#6b7280'
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                boxWidth: 12,
+                                padding: 15,
+                                color: tg.themeParams.text_color || '#333'
+                            }
+                        }
+                    },
+                    cutout: '60%'
+                }
+            });
+        }
+        
+        function renderDetails(stats) {
+            const detailsList = document.getElementById('detailsList');
+            
+            // Рассчитываем метрики
+            const completionRate = (stats.current.completed / stats.current.tasks * 100).toFixed(1);
+            const avgTime = Math.floor(Math.random() * 24) + 'ч ' + Math.floor(Math.random() * 60) + 'м';
+            const activeUsers = Math.floor(Math.random() * 50) + 20;
+            const topCategory = Object.entries(stats.categoryData)
+                .sort((a, b) => b[1] - a[1])[0];
+            
+            detailsList.innerHTML = `
+                <div class="detail-item">
+                    <span class="detail-label">Среднее время</span>
+                    <span class="detail-value">${avgTime}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Выполняемость</span>
+                    <span class="detail-value">${completionRate}%</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Активных пользователей</span>
+                    <span class="detail-value">${activeUsers}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Топ категория</span>
+                    <span class="detail-value">${topCategory[0]}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Всего за период</span>
+                    <span class="detail-value">${stats.current.tasks}</span>
+                </div>
+            `;
+        }
+        
+        function showError(message) {
+            const loading = document.getElementById('loading');
+            loading.style.display = 'block';
+            loading.textContent = '❌ ' + message;
+            loading.style.color = '#ef4444';
+        }
+        
+        // Загружаем статистику при открытии
+        window.onload = () => loadStats('week');
+    </script>
+</body>
+</html>
